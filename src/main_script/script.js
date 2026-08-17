@@ -126,6 +126,10 @@ function findCourseTree() {
 }
 
 function nodeType(node) {
+    if (!node) {
+        return 'Unknown';
+    }
+
     const span = node.querySelector(COURSE_TREE_NODE_INTERACT_FEATURE_CLASS);
     if (!span) {
         console.warn('未找到span.posCatalog_name');
@@ -135,19 +139,18 @@ function nodeType(node) {
             return 'Title';
         }
         return 'Unknown';
-    } else {
-        if (span.onclick == null) {
-            return 'Block';
-
-        } else {
-            const pending = node.querySelector('.orangeNew'); 
-            if (pending) {
-                return 'Pending';
-            } else {
-                return 'Finished';
-            }
-        }
     }
+
+    // Chrome 扩展隔离世界中可能读不到内联 onclick 对应的函数，
+    // 因此同时检查 DOM 属性，避免将可点击课程误判为 Block。
+    const inlineOnclick = span.getAttribute('onclick');
+    const isInteractive = typeof span.onclick === 'function' ||
+        (typeof inlineOnclick === 'string' && inlineOnclick.trim() !== '');
+    if (!isInteractive) {
+        return 'Block';
+    }
+
+    return node.querySelector('.orangeNew') ? 'Pending' : 'Finished';
 }
 
 function nextCourse() {
@@ -239,7 +242,7 @@ function continueToNextChapter() {
     let currentTitle = initializeTreeIndex();
     let nextCourseNode = nextCourse();
     let skippedCount = 0;
-    while(nodeType(nextCourseNode) !== 'Unknown' && nodeType(nextCourseNode) !== 'Pending') {
+    while(nextCourseNode && nodeType(nextCourseNode) !== 'Unknown' && nodeType(nextCourseNode) !== 'Pending') {
         const nameSpan = nextCourseNode.querySelector(COURSE_TREE_NODE_INTERACT_FEATURE_CLASS);
         const titleSpan = nextCourseNode.querySelector(COURSE_TREE_NODE_TITLE_FEATURE_CLASS);
         const title = nameSpan?.title ?? titleSpan?.title ?? '未知标题';
@@ -252,24 +255,26 @@ function continueToNextChapter() {
     }
     if (nextCourseNode) {
         let nextChapter = nextCourseNode.querySelector(COURSE_TREE_NODE_INTERACT_FEATURE_CLASS);
-        console.log('正在跳转到下一课程:', nextChapter.title);
         if (nextChapter) {
+            console.log('正在跳转到下一课程:', nextChapter.title);
             if (currentTitle === nextChapter.title) {
                 let aimNode = nextCourse();
                 console.log('当前章节已激活，跳过');
-                while(nodeType(aimNode) !== 'Unknown' && nodeType(aimNode) !== 'Pending') {
+                while(aimNode && nodeType(aimNode) !== 'Unknown' && nodeType(aimNode) !== 'Pending') {
                     console.log('执行章节跳转循环中...')
                     aimNode = nextCourse();
-                    if(!aimNode) {
-                        confirm('未找到下一个课程节点, 可能是课程已全部完成或结构异常,脚本已退出');
-                        allTaskDown = true;
-                        nextLock = false; 
-                        return;
-                    }
                     skippedCount++; 
                 }
+                if(!aimNode) {
+                    confirm('未找到下一个课程节点, 可能是课程已全部完成或结构异常,脚本已退出');
+                    allTaskDown = true;
+                    nextLock = false;
+                    return;
+                }
                 nextChapter = aimNode.querySelector(COURSE_TREE_NODE_INTERACT_FEATURE_CLASS); 
-                console.log('循环执行完毕，正在跳转到下一课程:', nextChapter.title);           
+                if (nextChapter) {
+                    console.log('循环执行完毕，正在跳转到下一课程:', nextChapter.title);
+                }
             }  
             if (nextChapter) {
                 timeSleep(DEFAULT_SLEEP_TIME).then(() => { 
@@ -629,11 +634,10 @@ async function tryStartVideo(videoDiv, launchBtn, paceList, muteBtn) {
     }
     await timeSleep(DEFAULT_SLEEP_TIME);
     if (DEFAULT_SPEED_OPTION) {
-        forcePlaybackRate(videoDiv, DEFAULT_SPEED)
+        forcePlaybackRate(videoDiv, DEFAULT_SPEED);
+    } else {
+        console.log('倍速功能未开启，保持平台默认播放速度');
     }
-    else {
-        selectMenuItem(paceList); 
-    } 
     muteVideo(muteBtn);
 }
 
